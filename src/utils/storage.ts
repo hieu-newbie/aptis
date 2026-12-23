@@ -22,20 +22,9 @@ export interface GeminiModelConfig {
 }
 
 export const DEFAULT_GEMINI_MODEL_CONFIG: GeminiModelConfig = {
-  primaryModel: 'gemini-2.5-flash-lite',
-  fallbackModel: 'gemini-2.5-flash',
+  primaryModel: 'gemini-3.5-flash-lite',
+  fallbackModel: 'gemini-3.8-flash',
 };
-
-const LEGACY_INVALID_MODEL_MAP: Record<string, string> = {
-  'gemini-3.5-flash-lite': 'gemini-2.5-flash-lite',
-  'gemini-3.8-flash': 'gemini-2.5-flash',
-};
-
-function sanitizeModelId(raw: string | undefined, defaultModel: string): string {
-  const trimmed = raw?.trim() ?? '';
-  if (!trimmed) return defaultModel;
-  return LEGACY_INVALID_MODEL_MAP[trimmed.toLowerCase()] ?? trimmed;
-}
 
 export function getGeminiModelConfig(): GeminiModelConfig {
   try {
@@ -43,11 +32,8 @@ export function getGeminiModelConfig(): GeminiModelConfig {
     if (!raw) return { ...DEFAULT_GEMINI_MODEL_CONFIG };
     const parsed = JSON.parse(raw) as Partial<GeminiModelConfig>;
     return {
-      primaryModel: sanitizeModelId(parsed.primaryModel, DEFAULT_GEMINI_MODEL_CONFIG.primaryModel),
-      fallbackModel:
-        parsed.fallbackModel === ''
-          ? ''
-          : sanitizeModelId(parsed.fallbackModel, DEFAULT_GEMINI_MODEL_CONFIG.fallbackModel),
+      primaryModel: parsed.primaryModel?.trim() || DEFAULT_GEMINI_MODEL_CONFIG.primaryModel,
+      fallbackModel: parsed.fallbackModel?.trim() ?? DEFAULT_GEMINI_MODEL_CONFIG.fallbackModel,
     };
   } catch {
     return { ...DEFAULT_GEMINI_MODEL_CONFIG };

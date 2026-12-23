@@ -173,7 +173,7 @@ export async function testGeminiModelConnection(
   if (!cleanModel) {
     return {
       ok: false,
-      messageVi: 'Vui lòng nhập chuỗi Model ID hợp lệ (ví dụ: gemini-2.5-flash-lite hoặc gemini-2.5-flash).',
+      messageVi: 'Vui lòng nhập chuỗi Model ID hợp lệ (ví dụ: gemini-3.5-flash-lite hoặc gemini-3.8-flash).',
     };
   }
 

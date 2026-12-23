@@ -1,18 +1,24 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
+  AlertCircle,
   CheckCircle2,
   Cpu,
+  Database,
+  Download,
   Eye,
   EyeOff,
+  FileJson,
   KeyRound,
   Loader2,
   RotateCcw,
   ShieldCheck,
   Trash2,
+  Upload,
   X,
   XCircle,
 } from 'lucide-react';
 import { testGeminiModelConnection } from '../services/geminiService';
+import { RestoreBackupResult } from '../utils/progressStorage';
 import {
   clearGeminiApiKey,
   DEFAULT_GEMINI_MODEL_CONFIG,
@@ -26,6 +32,10 @@ interface SettingsModalProps {
   isOpen: boolean;
   onClose: () => void;
   onKeyChanged: (hasKey: boolean) => void;
+  onOpenImportModal?: () => void;
+  onExportFullBackup?: () => void;
+  onRestoreFullBackup?: (raw: unknown) => RestoreBackupResult;
+  onBackupRestored?: () => void;
 }
 
 type TestStatus =
@@ -35,14 +45,14 @@ type TestStatus =
   | { state: 'error'; message: string };
 
 const PRIMARY_PRESETS = [
-  { id: 'gemini-2.5-flash-lite', label: 'Gemini 2.5 Flash Lite (Mặc định)' },
-  { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash' },
-  { id: 'gemini-2.0-flash', label: 'Gemini 2.0 Flash' },
+  { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash Lite (Mặc định)' },
+  { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash' },
+  { id: 'gemini-2.5-flash-lite', label: 'Gemini 2.5 Flash Lite' },
 ];
 
 const FALLBACK_PRESETS = [
-  { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash' },
-  { id: 'gemini-2.0-flash', label: 'Gemini 2.0 Flash' },
+  { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash' },
+  { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash Lite' },
   { id: 'gemini-2.5-flash-lite', label: 'Gemini 2.5 Flash Lite' },
 ];
 
@@ -50,6 +60,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   isOpen,
   onClose,
   onKeyChanged,
+  onOpenImportModal,
+  onExportFullBackup,
+  onRestoreFullBackup,
+  onBackupRestored,
 }) => {
   const [apiKey, setApiKey] = useState('');
   const [primaryModel, setPrimaryModel] = useState(DEFAULT_GEMINI_MODEL_CONFIG.primaryModel);
@@ -57,6 +71,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [showKey, setShowKey] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
   const [testStatus, setTestStatus] = useState<TestStatus>({ state: 'idle' });
+  const [restoreMsg, setRestoreMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const restoreInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (isOpen) {
@@ -66,8 +82,37 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       setFallbackModel(cfg.fallbackModel);
       setSavedNotice(false);
       setTestStatus({ state: 'idle' });
+      setRestoreMsg(null);
     }
   }, [isOpen]);
+
+  const handleRestoreFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (!onRestoreFullBackup) return;
+    setRestoreMsg(null);
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text);
+      const res = onRestoreFullBackup(parsed);
+      if (res.ok) {
+        setRestoreMsg({
+          type: 'ok',
+          text: res.summaryVi ?? 'Đã khôi phục dữ liệu tiến trình học thành công.',
+        });
+        onBackupRestored?.();
+      } else {
+        setRestoreMsg({ type: 'err', text: res.errors.join(' ') });
+      }
+    } catch {
+      setRestoreMsg({
+        type: 'err',
+        text: 'Không thể đọc tệp JSON sao lưu. Vui lòng kiểm tra lại định dạng tệp.',
+      });
+    } finally {
+      if (restoreInputRef.current) restoreInputRef.current.value = '';
+    }
+  };
 
   if (!isOpen) return null;
 
@@ -158,11 +203,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     >
       <div className="flex max-h-[92vh] w-full max-w-xl flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl">
         {/* Header */}
-        <div className="flex items-center justify-between bg-[#0F2537] px-6 py-4 text-white">
+        <div className="flex items-center justify-between bg-[#0F172A] px-6 py-4 text-white">
           <div className="flex items-center gap-2.5">
-            <KeyRound className="h-5 w-5 text-blue-300" />
+            <KeyRound className="h-5 w-5 text-blue-400" />
             <h2 id="settings-modal-title" className="text-base font-semibold tracking-tight">
-              Cài đặt Giám khảo AI Gemini (Key &amp; Auto-Fallback)
+              Cài đặt &amp; Quản lý dữ liệu
             </h2>
           </div>
           <button
@@ -294,7 +339,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   setFallbackModel(e.target.value);
                   setTestStatus({ state: 'idle' });
                 }}
-                placeholder="gemini-2.5-flash hoặc mã model từ Google AI Studio"
+                placeholder="gemini-3.8-flash hoặc mã model từ Google AI Studio"
                 className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs text-slate-900 focus:border-[#1D4ED8] focus:outline-none focus:ring-2 focus:ring-blue-500/20"
               />
               <div className="mt-1.5 flex flex-wrap gap-1.5">
@@ -347,6 +392,81 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <span>Đã lưu API Key và cấu hình Model vào trình duyệt.</span>
             </div>
           )}
+
+          {/* Quản lý dữ liệu: Import/Export JSON & Sao lưu/Khôi phục Tiến trình */}
+          {(onOpenImportModal || onExportFullBackup || onRestoreFullBackup) && (
+            <div className="space-y-3 rounded-xl border border-slate-200/80 bg-slate-50 p-4">
+              <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#0F172A]">
+                <Database className="h-4 w-4 text-[#2563EB]" />
+                <span>Quản lý dữ liệu &amp; Bộ đề</span>
+              </div>
+              <p className="text-xs text-slate-600">
+                Nhập thêm bộ đề JSON, hoặc sao lưu toàn bộ lịch sử, chuỗi ngày học và sổ câu sai (không bao gồm API Key).
+              </p>
+
+              <div className="flex flex-wrap gap-2">
+                {onOpenImportModal && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onOpenImportModal();
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-[#0F172A] shadow-2xs transition hover:border-blue-300 hover:text-[#2563EB]"
+                  >
+                    <FileJson className="h-3.5 w-3.5 text-[#2563EB]" />
+                    <span>Quản lý bộ đề JSON</span>
+                  </button>
+                )}
+                {onExportFullBackup && (
+                  <button
+                    type="button"
+                    onClick={onExportFullBackup}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-[#0F172A] shadow-2xs transition hover:border-blue-300 hover:text-[#2563EB]"
+                  >
+                    <Download className="h-3.5 w-3.5 text-[#2563EB]" />
+                    <span>Sao lưu tiến trình</span>
+                  </button>
+                )}
+                {onRestoreFullBackup && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => restoreInputRef.current?.click()}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-[#0F172A] shadow-2xs transition hover:border-blue-300 hover:text-[#2563EB]"
+                    >
+                      <Upload className="h-3.5 w-3.5 text-[#2563EB]" />
+                      <span>Khôi phục dữ liệu</span>
+                    </button>
+                    <input
+                      ref={restoreInputRef}
+                      type="file"
+                      accept=".json,application/json"
+                      onChange={handleRestoreFile}
+                      className="hidden"
+                    />
+                  </>
+                )}
+              </div>
+
+              {restoreMsg && (
+                <div
+                  className={`flex items-start gap-2 rounded-lg border p-2.5 text-xs ${
+                    restoreMsg.type === 'ok'
+                      ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
+                      : 'border-red-200 bg-red-50 text-red-900'
+                  }`}
+                >
+                  {restoreMsg.type === 'ok' ? (
+                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+                  ) : (
+                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
+                  )}
+                  <span>{restoreMsg.text}</span>
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Footer actions */}
@@ -366,15 +486,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               type="button"
               onClick={handleTestConnection}
               disabled={testStatus.state === 'testing'}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#1D4ED8] bg-white px-3.5 py-2 text-sm font-semibold text-[#1D4ED8] transition hover:bg-blue-50 disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#2563EB] bg-white px-3.5 py-2 text-sm font-semibold text-[#2563EB] transition hover:bg-blue-50 disabled:opacity-50"
             >
               {testStatus.state === 'testing' && <Loader2 className="h-4 w-4 animate-spin" />}
-              Kiểm tra kết nối (Test API)
+              Kiểm tra kết nối
             </button>
             <button
               type="button"
               onClick={handleSave}
-              className="rounded-lg bg-[#0F2537] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#173652]"
+              className="rounded-lg bg-[#0F172A] px-4 py-2 text-sm font-semibold text-white transition hover:bg-slate-800"
             >
               Lưu cài đặt
             </button>

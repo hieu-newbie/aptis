@@ -10,7 +10,6 @@ import { ResultScreen } from './components/ResultScreen';
 import { SettingsModal } from './components/SettingsModal';
 import { SpeakingModule } from './components/SpeakingModule';
 import { WritingModule } from './components/WritingModule';
-import { WrongAnswerBankModal } from './components/WrongAnswerBankModal';
 import { getTestById, mergeAllTests } from './data/tests';
 import { useStudyProgress } from './hooks/useStudyProgress';
 import {
@@ -129,7 +128,6 @@ export default function App() {
   const [selectedTestId, setSelectedTestId] = useState<string>(() => allTests[0].id);
   const [screen, setScreen] = useState<ScreenState>({ view: 'home' });
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
-  const [isWrongBankOpen, setIsWrongBankOpen] = useState(false);
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
   const [hasApiKey, setHasApiKey] = useState<boolean>(() => Boolean(getGeminiApiKey()));
   const [history, setHistory] = useState<AttemptHistoryRecord[]>(() => getAttemptHistory());
@@ -309,7 +307,10 @@ export default function App() {
   };
 
   // Exam Mode: Core -> Reading -> Listening -> Writing -> Speaking -> Score Report
-  const handleStartExamMode = () => {
+  const handleStartExamMode = (testId?: string) => {
+    if (testId) {
+      setSelectedTestId(testId);
+    }
     setScreen({
       view: 'instructions',
       mode: 'exam',
@@ -319,7 +320,10 @@ export default function App() {
     });
   };
 
-  const handleStartPracticeScope = (scope: PracticeScope, useTimer: boolean) => {
+  const handleStartPracticeScope = (scope: PracticeScope, useTimer: boolean, testId?: string) => {
+    if (testId) {
+      setSelectedTestId(testId);
+    }
     setScreen({
       view: 'instructions',
       mode: 'practice',
@@ -568,9 +572,12 @@ export default function App() {
           onSelectTest={setSelectedTestId}
           hasApiKey={hasApiKey}
           onOpenSettings={() => setIsSettingsOpen(true)}
-          wrongBankCount={wrongBank.length}
-          onOpenWrongBank={() => setIsWrongBankOpen(true)}
-          onOpenImportModal={() => setIsImportModalOpen(true)}
+          wrongBank={wrongBank}
+          onMarkWrongMastered={(key) => setWrongBank(removeWrongAnswerItem(key))}
+          onClearWrongBank={() => {
+            clearWrongAnswerBank();
+            setWrongBank([]);
+          }}
           history={history}
           onReviewHistoryRecord={handleReviewHistoryRecord}
           onClearHistory={() => {
@@ -587,9 +594,6 @@ export default function App() {
           testStats={testStats}
           trendPoints={trendPoints}
           recommendations={recommendations}
-          onExportFullBackup={handleExportFullBackup}
-          onRestoreFullBackup={handleRestoreFullBackup}
-          onBackupRestored={handleBackupRestored}
         />
       )}
 
@@ -928,17 +932,13 @@ export default function App() {
         isOpen={isSettingsOpen}
         onClose={() => setIsSettingsOpen(false)}
         onKeyChanged={(exists) => setHasApiKey(exists)}
-      />
-
-      <WrongAnswerBankModal
-        isOpen={isWrongBankOpen}
-        items={wrongBank}
-        onClose={() => setIsWrongBankOpen(false)}
-        onMarkMastered={(key) => setWrongBank(removeWrongAnswerItem(key))}
-        onClearAll={() => {
-          clearWrongAnswerBank();
-          setWrongBank([]);
+        onOpenImportModal={() => {
+          setIsSettingsOpen(false);
+          setIsImportModalOpen(true);
         }}
+        onExportFullBackup={handleExportFullBackup}
+        onRestoreFullBackup={handleRestoreFullBackup}
+        onBackupRestored={handleBackupRestored}
       />
 
       <ImportTestModal
